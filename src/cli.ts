@@ -1,4 +1,3 @@
-import 'dotenv/config'
 import { DataJudGateway } from './infra/datajud.gateway'
 import { TriageLawsuitsUseCase } from './use-cases/TriageLawsuits.useCase'
 
@@ -53,6 +52,12 @@ async function main() {
     console.log(
       `  último movimento: ${item.lastMovementDate ?? '-'} | registro DataJud atualizado em: ${item.lastDataJudUpdate ?? '-'}`
     )
+
+    if (item.possiblyAtHigherCourt) {
+      console.log(
+        '  ATENÇÃO: o último movimento é a remessa ao TST e o DataJud não trouxe dados do TST; conferir no TST/PJe'
+      )
+    }
 
     for (const movement of item.movements) {
       const repeated = movement.occurrences > 1 ? ` x${movement.occurrences}` : ''

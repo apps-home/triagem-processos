@@ -10,6 +10,8 @@ import {
 } from '../domain/lawsuit-source.gateway'
 import { RawLawsuitRecord } from '../domain/movement'
 
+const SUPERIOR_COURT_INDEX = 'api_publica_tst'
+
 export interface DataJudGatewayOptions {
   /** Chave pública do CNJ (wiki do DataJud). Vem de variável de ambiente: o CNJ pode trocá-la. */
   apiKey: string
@@ -24,6 +26,11 @@ export interface DataJudGatewayOptions {
   maxRetryDelayMs?: number
   /** Chamado antes de cada espera, para a interface mostrar progresso em vez de ficar muda */
   onRetry?: (info: { index: string; attempt: number; reason: string; waitMs: number }) => void
+  /**
+   * Consulta também o TST para os processos que têm registro de 2º grau (recurso de revista).
+   * Os registros do TST voltam com grau = 'TST'. Padrão: true.
+   */
+  includeSuperiorCourt?: boolean
   fetchFn?: typeof fetch
 }
 
@@ -59,6 +66,7 @@ export class DataJudGateway implements LawsuitSourceGateway {
   private readonly retryDelayMs: number
   private readonly maxRetryDelayMs: number
   private readonly onRetry?: DataJudGatewayOptions['onRetry']
+  private readonly includeSuperiorCourt: boolean
   private readonly fetchFn: typeof fetch
 
   constructor(options: DataJudGatewayOptions) {
@@ -71,6 +79,7 @@ export class DataJudGateway implements LawsuitSourceGateway {
     this.retryDelayMs = options.retryDelayMs ?? 5_000
     this.maxRetryDelayMs = options.maxRetryDelayMs ?? 60_000
     this.onRetry = options.onRetry
+    this.includeSuperiorCourt = options.includeSuperiorCourt ?? true
     this.fetchFn = options.fetchFn ?? fetch
   }
 
@@ -81,39 +90,27 @@ export class DataJudGateway implements LawsuitSourceGateway {
 
     if (batchesResult.isLeft()) return left(batchesResult.value)
 
-    const queue = [...batchesResult.value]
     const recordsByNumber = new Map<string, RawLawsuitRecord[]>()
-    const state: { failure: LawsuitSourceError | null } = { failure: null }
+    const firstPassFailure = await this.runBatches(batchesResult.value, recordsByNumber)
 
-    const workers = Array.from(
-      { length: Math.min(this.concurrency, queue.length) },
-      async () => {
-        while (queue.length > 0 && !state.failure) {
-          const batch = queue.shift()
+    if (firstPassFailure) return left(firstPassFailure)
 
-          if (!batch) return
+    if (this.includeSuperiorCourt) {
+      // Quem tem 2º grau pode ter subido ao TST (recurso de revista): o registro do TRT para de andar
+      const appealed = numbers.filter((number) =>
+        recordsByNumber.get(number.digits)?.some((record) => record.grau === 'G2')
+      )
 
-          const outcome = await this.fetchBatch(batch)
+      if (appealed.length > 0) {
+        const superiorFailure = await this.runBatches(
+          this.chunk(SUPERIOR_COURT_INDEX, appealed),
+          recordsByNumber,
+          (record) => ({ ...record, grau: 'TST' })
+        )
 
-          if (outcome.isLeft()) {
-            state.failure = outcome.value
-
-            return
-          }
-
-          for (const record of outcome.value) {
-            const list = recordsByNumber.get(record.numeroProcesso) ?? []
-
-            list.push(record)
-            recordsByNumber.set(record.numeroProcesso, list)
-          }
-        }
+        if (superiorFailure) return left(superiorFailure)
       }
-    )
-
-    await Promise.all(workers)
-
-    if (state.failure) return left(state.failure)
+    }
 
     return right(recordsByNumber)
   }
@@ -137,12 +134,60 @@ export class DataJudGateway implements LawsuitSourceGateway {
     const batches: Batch[] = []
 
     for (const [index, list] of byIndex) {
-      for (let start = 0; start < list.length; start += this.batchSize) {
-        batches.push({ index, numbers: list.slice(start, start + this.batchSize) })
-      }
+      batches.push(...this.chunk(index, list))
     }
 
     return right(batches)
+  }
+
+  private chunk(index: string, numbers: LawsuitNumber[]): Batch[] {
+    const batches: Batch[] = []
+
+    for (let start = 0; start < numbers.length; start += this.batchSize) {
+      batches.push({ index, numbers: numbers.slice(start, start + this.batchSize) })
+    }
+
+    return batches
+  }
+
+  /** Devolve o primeiro erro encontrado (e para de consultar), ou null se tudo deu certo */
+  private async runBatches(
+    batches: Batch[],
+    target: Map<string, RawLawsuitRecord[]>,
+    transform: (record: RawLawsuitRecord) => RawLawsuitRecord = (record) => record
+  ): Promise<LawsuitSourceError | null> {
+    const queue = [...batches]
+    const state: { failure: LawsuitSourceError | null } = { failure: null }
+
+    const workers = Array.from(
+      { length: Math.min(this.concurrency, queue.length) },
+      async () => {
+        while (queue.length > 0 && !state.failure) {
+          const batch = queue.shift()
+
+          if (!batch) return
+
+          const outcome = await this.fetchBatch(batch)
+
+          if (outcome.isLeft()) {
+            state.failure = outcome.value
+
+            return
+          }
+
+          for (const record of outcome.value.map(transform)) {
+            const list = target.get(record.numeroProcesso) ?? []
+
+            list.push(record)
+            target.set(record.numeroProcesso, list)
+          }
+        }
+      }
+    )
+
+    await Promise.all(workers)
+
+    return state.failure
   }
 
   private async fetchBatch(

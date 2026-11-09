@@ -36,6 +36,11 @@ export interface TriageItem {
   lastMovementDate: string | null
   /** Quando o CNJ atualizou o registro pela última vez: mostrar sempre no relatório */
   lastDataJudUpdate: string | null
+  /**
+   * O último movimento do 2º grau é a remessa em grau de recurso (recurso de revista) e não há
+   * registro do TST: o TRT-15 parou de andar e o resto está fora do que a ferramenta enxerga.
+   */
+  possiblyAtHigherCourt: boolean
   movements: TriageMovement[]
   hiddenRoutineCount: number
   checklist: SheetField[]
@@ -60,6 +65,7 @@ export function triageLawsuit({ number, sinceDate, records }: TriageInput): Tria
       degrees: [],
       lastMovementDate: null,
       lastDataJudUpdate: null,
+      possiblyAtHigherCourt: false,
       movements: [],
       hiddenRoutineCount: 0,
       checklist: []
@@ -101,6 +107,13 @@ export function triageLawsuit({ number, sinceDate, records }: TriageInput): Tria
     }
   }
 
+  const possiblyAtHigherCourt = mayBeAtHigherCourt(records, allMovements)
+
+  // Nunca dizer "sem novidade" para processo que provavelmente está num tribunal que não vemos
+  if (possiblyAtHigherCourt && status === TriageStatus.NO_NEWS) {
+    status = TriageStatus.REVIEW
+  }
+
   return {
     number: number.formatted,
     status,
@@ -109,6 +122,7 @@ export function triageLawsuit({ number, sinceDate, records }: TriageInput): Tria
     degrees: [...new Set(records.map((record) => record.grau))].sort(),
     lastMovementDate: allMovements.at(-1)?.date ?? null,
     lastDataJudUpdate: latestUpdate(records),
+    possiblyAtHigherCourt,
     movements,
     hiddenRoutineCount,
     checklist: FIELD_ORDER.filter((field) => checklist.has(field))
@@ -141,4 +155,27 @@ function latestUpdate(records: RawLawsuitRecord[]): string | null {
     .sort()
 
   return dates.at(-1) ?? null
+}
+
+function mayBeAtHigherCourt(
+  records: RawLawsuitRecord[],
+  movements: Movement[]
+): boolean {
+  const hasSecondDegree = records.some((record) => record.grau === 'G2')
+  const hasSuperiorCourt = records.some((record) => record.grau === 'TST')
+
+  if (!hasSecondDegree || hasSuperiorCourt) return false
+
+  const lastSecondDegree = movements
+    .filter(
+      (movement) =>
+        movement.degree === 'G2' &&
+        classifyMovement(movement).relevance !== MovementRelevance.NOISE
+    )
+    .at(-1)
+
+  return (
+    lastSecondDegree?.code === 123 &&
+    /recurso/i.test(lastSecondDegree.complements['motivo_da_remessa'] ?? '')
+  )
 }

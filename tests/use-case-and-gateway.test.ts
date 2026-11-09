@@ -10,7 +10,7 @@ import { RawLawsuitRecord } from '../src/domain/movement'
 import { TriageStatus } from '../src/domain/triage'
 import { DataJudGateway } from '../src/infra/datajud.gateway'
 import { TriageLawsuitsUseCase } from '../src/use-cases/TriageLawsuits.useCase'
-import { settlementNumber, settlementRecord } from './fixtures'
+import { appealNumber, appealRecord, settlementNumber, settlementRecord } from './fixtures'
 
 class FakeGateway implements LawsuitSourceGateway {
   constructor(private result: Either<LawsuitSourceError, Map<string, RawLawsuitRecord[]>>) {}
@@ -135,6 +135,36 @@ describe('DataJudGateway', () => {
     expect(onRetry).toHaveBeenCalledWith(
       expect.objectContaining({ attempt: 1, reason: 'HTTP 429', waitMs: 0 })
     )
+  })
+
+  it('consulta também o TST quando há registro de 2º grau e marca o grau como TST', async () => {
+    const tstRecord = { ...appealRecord, grau: 'G3', movimentos: [] }
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(okResponse([appealRecord]))
+      .mockResolvedValueOnce(okResponse([tstRecord]))
+    const gateway = new DataJudGateway({ apiKey: 'k', fetchFn })
+
+    const result = await gateway.fetchByNumbers([LawsuitNumber.parse(appealNumber)!])
+
+    expect(result.isRight()).toBe(true)
+    if (result.isLeft()) return
+
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+    expect(fetchFn.mock.calls[1]![0]).toContain('/api_publica_tst/_search')
+    expect(result.value.get('00108185920225150046')?.map((record) => record.grau)).toEqual([
+      'G2',
+      'TST'
+    ])
+  })
+
+  it('não consulta o TST quando só há 1º grau', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(okResponse([settlementRecord]))
+    const gateway = new DataJudGateway({ apiKey: 'k', fetchFn })
+
+    await gateway.fetchByNumbers([number])
+
+    expect(fetchFn).toHaveBeenCalledTimes(1)
   })
 
   it('não repete quando a chave é recusada (401)', async () => {

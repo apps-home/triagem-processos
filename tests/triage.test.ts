@@ -3,7 +3,7 @@ import { LawsuitNumber } from '../src/domain/lawsuit-number'
 import { normalizeMovements } from '../src/domain/movement'
 import { SheetField } from '../src/domain/movement-rules'
 import { TriageStatus, triageLawsuit } from '../src/domain/triage'
-import { settlementNumber, settlementRecord } from './fixtures'
+import { appealNumber, appealRecord, settlementNumber, settlementRecord } from './fixtures'
 
 const number = LawsuitNumber.parse(settlementNumber)!
 
@@ -81,6 +81,28 @@ describe('triageLawsuit', () => {
     const item = triageLawsuit({ number, sinceDate: '2026-09-20', records: [settlementRecord] })
 
     expect(item.courtName).toBe('Vara do Trabalho de Araras')
+  })
+
+  it('não diz "sem novidade" quando o processo subiu ao TST e não há dados do TST', () => {
+    const item = triageLawsuit({
+      number: LawsuitNumber.parse(appealNumber)!,
+      sinceDate: '2026-10-20',
+      records: [appealRecord]
+    })
+
+    expect(item.possiblyAtHigherCourt).toBe(true)
+    expect(item.status).toBe(TriageStatus.REVIEW)
+  })
+
+  it('com registro do TST, não levanta o alerta de tribunal superior', () => {
+    const item = triageLawsuit({
+      number: LawsuitNumber.parse(appealNumber)!,
+      sinceDate: '2026-10-20',
+      records: [appealRecord, { ...appealRecord, grau: 'TST', movimentos: [] }]
+    })
+
+    expect(item.possiblyAtHigherCourt).toBe(false)
+    expect(item.status).toBe(TriageStatus.NO_NEWS)
   })
 
   it('NOT_FOUND quando a fonte não devolve registros (nunca "sem novidade")', () => {

@@ -35,7 +35,8 @@ DATAJUD_API_KEY=... npm run triage -- 0010393-90.2026.5.15.0046:2026-10-01
 ## A verificar com a API real (não foi possível testar daqui)
 
 1. A consulta `terms` com vários números por requisição (se falhar, trocar por `match` por número).
-2. Processos com recurso de revista: consultar também `api_publica_tst`.
+2. TST: processos com registro de 2º grau também são consultados em `api_publica_tst` (registros voltam com grau `TST`).
+   Verificar se a API devolve dados do TST; se não, o alerta `possiblyAtHigherCourt` cobre o buraco.
 3. Backtest: processos marcados em vermelho em outubro devem aparecer como `ACTION`/`REVIEW`.
 4. Calibrar `src/domain/movement-rules.ts` com os códigos que aparecerem; ainda faltam as regras de arquivamento.
 

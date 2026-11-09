@@ -57,3 +57,18 @@ export const settlementRecord: RawLawsuitRecord = {
     movement(15238, '2026-09-28T14:25:56.000Z')
   ]
 }
+
+// Processo em recurso de revista: o último movimento do TRT-15 é a remessa ao TST (mar/2025)
+export const appealNumber = '0010818-59.2022.5.15.0046'
+
+export const appealRecord: RawLawsuitRecord = {
+  grau: 'G2',
+  numeroProcesso: '00108185920225150046',
+  dataHoraUltimaAtualizacao: '2026-08-17T00:22:27.456000Z',
+  movimentos: [
+    movement(85, '2024-08-12T11:43:16.000Z', 'Petição', [['tipo_de_peticao', 'Recurso de Revista']]),
+    movement(431, '2025-02-18T21:36:22.000Z', 'Recurso de revista'),
+    movement(1051, '2025-03-08T00:04:17.000Z', 'Decurso de Prazo'),
+    movement(123, '2025-03-10T15:16:29.000Z', 'Remessa', [['motivo_da_remessa', 'em grau de recurso']])
+  ]
+}

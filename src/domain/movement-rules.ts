@@ -136,8 +136,14 @@ export function classifyMovement(movement: Movement): MovementClassification {
         SUMMARY
       ])
 
+    case 36:
+      return minor('Redistribuição')
+
     case 431:
-      return relevant('Recurso de revista', [PHASE, EVENTS, SUMMARY])
+    case 434:
+      // 434 apareceu no 2º grau logo antes de um agravo de instrumento em recurso de revista.
+      // Significado exato ainda não confirmado: tratado como relevante até calibrar.
+      return relevant(`Recurso de revista (código ${code})`, [PHASE, EVENTS, SUMMARY])
 
     case 466:
       return relevant('Homologação de transação (acordo)', [
@@ -166,11 +172,16 @@ export function classifyMovement(movement: Movement): MovementClassification {
       return minor(`${kind}${status ? ` (${status})` : ''}`)
     }
 
-    default:
+    default: {
+      const details = Object.entries(complements)
+        .map(([key, value]) => `${key}: ${value}`)
+        .join('; ')
+
       return {
         relevance: MovementRelevance.UNKNOWN,
-        label: `${movement.name ?? 'Movimento sem nome'} (código ${code}, não classificado)`,
+        label: `${movement.name ?? 'Movimento sem nome'} (código ${code}, não classificado${details ? `; ${details}` : ''})`,
         review: []
       }
+    }
   }
 }
