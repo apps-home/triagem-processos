@@ -42,6 +42,11 @@ export interface TriageItem {
    */
   possiblyAtHigherCourt: boolean
   movements: TriageMovement[]
+  /**
+   * Movimentos não-rotina depois de untilDate (só no backtest). Não entram no status:
+   * a cliente não podia vê-los quando fechou o mês.
+   */
+  laterMovements: TriageMovement[]
   hiddenRoutineCount: number
   checklist: SheetField[]
 }
@@ -50,12 +55,19 @@ interface TriageInput {
   number: LawsuitNumber
   /** YYYY-MM-DD. Movimentos NESSA data entram (falso positivo é melhor que falso negativo). */
   sinceDate: string
+  /** YYYY-MM-DD, inclusivo. Opcional: usado no backtest para não olhar o futuro. */
+  untilDate?: string
   records: RawLawsuitRecord[]
 }
 
 const FIELD_ORDER = Object.values(SheetField)
 
-export function triageLawsuit({ number, sinceDate, records }: TriageInput): TriageItem {
+export function triageLawsuit({
+  number,
+  sinceDate,
+  untilDate,
+  records
+}: TriageInput): TriageItem {
   if (records.length === 0) {
     return {
       number: number.formatted,
@@ -67,13 +79,24 @@ export function triageLawsuit({ number, sinceDate, records }: TriageInput): Tria
       lastDataJudUpdate: null,
       possiblyAtHigherCourt: false,
       movements: [],
+      laterMovements: [],
       hiddenRoutineCount: 0,
       checklist: []
     }
   }
 
   const allMovements = normalizeMovements(records)
-  const recent = allMovements.filter((movement) => movement.date >= sinceDate)
+  const recent = allMovements.filter(
+    (movement) => movement.date >= sinceDate && (!untilDate || movement.date <= untilDate)
+  )
+
+  const laterMovements: TriageMovement[] = untilDate
+    ? allMovements
+        .filter((movement) => movement.date > untilDate)
+        .map((movement) => ({ movement, classification: classifyMovement(movement) }))
+        .filter(({ classification }) => classification.relevance !== MovementRelevance.NOISE)
+        .map(({ movement, classification }) => toTriageMovement(movement, classification.label, classification.relevance))
+    : []
 
   const movements: TriageMovement[] = []
   const checklist = new Set<SheetField>()
@@ -89,14 +112,7 @@ export function triageLawsuit({ number, sinceDate, records }: TriageInput): Tria
       continue
     }
 
-    movements.push({
-      date: movement.date,
-      degree: movement.degree,
-      code: movement.code,
-      label: classification.label,
-      relevance: classification.relevance,
-      occurrences: movement.occurrences
-    })
+    movements.push(toTriageMovement(movement, classification.label, classification.relevance))
 
     classification.review.forEach((field) => checklist.add(field))
 
@@ -124,8 +140,24 @@ export function triageLawsuit({ number, sinceDate, records }: TriageInput): Tria
     lastDataJudUpdate: latestUpdate(records),
     possiblyAtHigherCourt,
     movements,
+    laterMovements,
     hiddenRoutineCount,
     checklist: FIELD_ORDER.filter((field) => checklist.has(field))
+  }
+}
+
+function toTriageMovement(
+  movement: Movement,
+  label: string,
+  relevance: MovementRelevance
+): TriageMovement {
+  return {
+    date: movement.date,
+    degree: movement.degree,
+    code: movement.code,
+    label,
+    relevance,
+    occurrences: movement.occurrences
   }
 }
 

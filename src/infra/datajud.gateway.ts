@@ -9,6 +9,7 @@ import {
   LawsuitSourceGateway
 } from '../domain/lawsuit-source.gateway'
 import { RawLawsuitRecord } from '../domain/movement'
+import { LawsuitRecordCache } from './lawsuit-record.cache'
 
 const SUPERIOR_COURT_INDEX = 'api_publica_tst'
 
@@ -24,6 +25,8 @@ export interface DataJudGatewayOptions {
   /** Base do backoff exponencial (com jitter). O Retry-After do servidor, quando vier, tem prioridade. */
   retryDelayMs?: number
   maxRetryDelayMs?: number
+  /** Espera entre um lote e o próximo do mesmo worker. O CNJ devolve 429 sob carga contínua. */
+  pauseBetweenBatchesMs?: number
   /** Chamado antes de cada espera, para a interface mostrar progresso em vez de ficar muda */
   onRetry?: (info: { index: string; attempt: number; reason: string; waitMs: number }) => void
   /**
@@ -31,6 +34,10 @@ export interface DataJudGatewayOptions {
    * Os registros do TST voltam com grau = 'TST'. Padrão: true.
    */
   includeSuperiorCourt?: boolean
+  /** Opcional: permite retomar uma consulta interrompida sem repetir os lotes que já voltaram */
+  cache?: LawsuitRecordCache
+  /** Avisado quando números vêm do cache, para a interface dizer de onde veio cada dado */
+  onCacheHit?: (info: { index: string; count: number }) => void
   fetchFn?: typeof fetch
 }
 
@@ -65,9 +72,12 @@ export class DataJudGateway implements LawsuitSourceGateway {
   private readonly maxAttempts: number
   private readonly retryDelayMs: number
   private readonly maxRetryDelayMs: number
+  private readonly pauseBetweenBatchesMs: number
   private readonly onRetry?: DataJudGatewayOptions['onRetry']
   private readonly includeSuperiorCourt: boolean
   private readonly fetchFn: typeof fetch
+  private readonly cache?: LawsuitRecordCache
+  private readonly onCacheHit?: DataJudGatewayOptions['onCacheHit']
 
   constructor(options: DataJudGatewayOptions) {
     this.apiKey = options.apiKey
@@ -78,9 +88,12 @@ export class DataJudGateway implements LawsuitSourceGateway {
     this.maxAttempts = options.maxAttempts ?? 5
     this.retryDelayMs = options.retryDelayMs ?? 5_000
     this.maxRetryDelayMs = options.maxRetryDelayMs ?? 60_000
+    this.pauseBetweenBatchesMs = options.pauseBetweenBatchesMs ?? 0
     this.onRetry = options.onRetry
     this.includeSuperiorCourt = options.includeSuperiorCourt ?? true
     this.fetchFn = options.fetchFn ?? fetch
+    this.cache = options.cache
+    this.onCacheHit = options.onCacheHit
   }
 
   async fetchByNumbers(
@@ -156,16 +169,32 @@ export class DataJudGateway implements LawsuitSourceGateway {
     target: Map<string, RawLawsuitRecord[]>,
     transform: (record: RawLawsuitRecord) => RawLawsuitRecord = (record) => record
   ): Promise<LawsuitSourceError | null> {
-    const queue = [...batches]
+    const store = (records: RawLawsuitRecord[]) => {
+      for (const record of records.map(transform)) {
+        const list = target.get(record.numeroProcesso) ?? []
+
+        list.push(record)
+        target.set(record.numeroProcesso, list)
+      }
+    }
+
+    const pending = this.takeFromCache(batches, store)
+    const queue = [...pending]
     const state: { failure: LawsuitSourceError | null } = { failure: null }
 
     const workers = Array.from(
       { length: Math.min(this.concurrency, queue.length) },
       async () => {
+        let isFirst = true
+
         while (queue.length > 0 && !state.failure) {
           const batch = queue.shift()
 
           if (!batch) return
+
+          if (!isFirst && this.pauseBetweenBatchesMs > 0) await sleep(this.pauseBetweenBatchesMs)
+
+          isFirst = false
 
           const outcome = await this.fetchBatch(batch)
 
@@ -175,12 +204,8 @@ export class DataJudGateway implements LawsuitSourceGateway {
             return
           }
 
-          for (const record of outcome.value.map(transform)) {
-            const list = target.get(record.numeroProcesso) ?? []
-
-            list.push(record)
-            target.set(record.numeroProcesso, list)
-          }
+          this.saveToCache(batch, outcome.value)
+          store(outcome.value)
         }
       }
     )
@@ -188,6 +213,52 @@ export class DataJudGateway implements LawsuitSourceGateway {
     await Promise.all(workers)
 
     return state.failure
+  }
+
+  /** Devolve só os lotes que ainda precisam ir à API (refeitos com os números fora do cache) */
+  private takeFromCache(
+    batches: Batch[],
+    store: (records: RawLawsuitRecord[]) => void
+  ): Batch[] {
+    if (!this.cache) return batches
+
+    const missingByIndex = new Map<string, LawsuitNumber[]>()
+    const hitsByIndex = new Map<string, number>()
+
+    for (const batch of batches) {
+      for (const number of batch.numbers) {
+        const cached = this.cache.get(batch.index, number.digits)
+
+        if (cached) {
+          store(cached)
+          hitsByIndex.set(batch.index, (hitsByIndex.get(batch.index) ?? 0) + 1)
+
+          continue
+        }
+
+        const list = missingByIndex.get(batch.index) ?? []
+
+        list.push(number)
+        missingByIndex.set(batch.index, list)
+      }
+    }
+
+    for (const [index, count] of hitsByIndex) this.onCacheHit?.({ index, count })
+
+    return [...missingByIndex].flatMap(([index, numbers]) => this.chunk(index, numbers))
+  }
+
+  /** Lote completo: grava cada número, inclusive os não encontrados (lista vazia) */
+  private saveToCache(batch: Batch, records: RawLawsuitRecord[]) {
+    if (!this.cache) return
+
+    for (const number of batch.numbers) {
+      this.cache.set(
+        batch.index,
+        number.digits,
+        records.filter((record) => record.numeroProcesso === number.digits)
+      )
+    }
   }
 
   private async fetchBatch(

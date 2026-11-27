@@ -72,8 +72,11 @@ const minor = (label: string): MovementClassification => ({
   review: []
 })
 
+const judgment = (label: string) =>
+  relevant(label, [PHASE, EVENTS, LOSS_ASSESSMENT, CLAIM_VALUES, PROVISION, SUMMARY])
+
 export function classifyMovement(movement: Movement): MovementClassification {
-  const { code, complements } = movement
+  const { code, complements, degree } = movement
 
   if (NOISE_CODES.has(code)) {
     return {
@@ -116,15 +119,17 @@ export function classifyMovement(movement: Movement): MovementClassification {
       return minor(`Remessa${reason ? ` (${reason})` : ''}`)
     }
 
+    // 219 ainda não apareceu nos retornos; é o par de 220/221 na tabela do CNJ
+    case 219:
+      return judgment('Sentença: procedência')
+
     case 220:
-      return relevant('Sentença: improcedência', [
-        PHASE,
-        EVENTS,
-        LOSS_ASSESSMENT,
-        CLAIM_VALUES,
-        PROVISION,
-        SUMMARY
-      ])
+      return judgment('Sentença: improcedência')
+
+    // Backtest set x out/2026: veio como UNKNOWN em 3 processos, um deles com sentença na data-base
+    // que a cliente ainda não tinha lançado. Condenação parcial mexe direto na provisão.
+    case 221:
+      return judgment('Sentença: procedência em parte')
 
     case 239:
       // Favorável ou desfavorável depende de quem recorreu: não dá para deduzir do movimento
@@ -139,10 +144,28 @@ export function classifyMovement(movement: Movement): MovementClassification {
     case 36:
       return minor('Redistribuição')
 
+    // Chegada dos autos num grau (G1, G2, TST). A remessa (123) que vem antes já carrega o motivo.
+    case 132:
+      return minor(`Recebimento (${degree})`)
+
+    // No 2º grau ou no TST, a baixa devolve o processo à origem: acabou a fase recursal ali
+    case 22:
+      return degree === 'G1'
+        ? relevant('Baixa definitiva', [PHASE, SUMMARY])
+        : relevant(`Baixa definitiva no ${degree} (retorno à origem)`, [PHASE, EVENTS, SUMMARY])
+
+    // Arquivamento: candidato a sair da aba do mês para "Arquivados" (decisão da cliente)
+    case 246:
+      return relevant('Arquivamento definitivo', [PHASE, SUMMARY])
+
+    case 848:
+      return relevant('Trânsito em julgado', [PHASE, EVENTS, FINAL_DECISION, PROVISION, SUMMARY])
+
     case 431:
     case 434:
-      // 434 apareceu no 2º grau logo antes de um agravo de instrumento em recurso de revista.
-      // Significado exato ainda não confirmado: tratado como relevante até calibrar.
+      // 434 apareceu no 2º grau logo antes de um agravo de instrumento em recurso de revista
+      // (de novo no backtest set x out/2026, com a cliente atualizando o resumo).
+      // Significado exato ainda não confirmado na tabela do CNJ: tratado como relevante.
       return relevant(`Recurso de revista (código ${code})`, [PHASE, EVENTS, SUMMARY])
 
     case 466:

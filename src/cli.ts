@@ -1,4 +1,7 @@
+import 'dotenv/config'
+
 import { DataJudGateway } from './infra/datajud.gateway'
+import { formatTriageItem } from './print-report'
 import { TriageLawsuitsUseCase } from './use-cases/TriageLawsuits.useCase'
 
 // Uso: DATAJUD_API_KEY=... npm run triage -- 0010393-90.2026.5.15.0046:2026-10-01 [outro:AAAA-MM-DD ...]
@@ -26,6 +29,8 @@ async function main() {
     // Para diagnosticar: DATAJUD_BATCH_SIZE=1 DATAJUD_CONCURRENCY=1
     batchSize: Number(process.env.DATAJUD_BATCH_SIZE) || undefined,
     concurrency: Number(process.env.DATAJUD_CONCURRENCY) || undefined,
+    maxAttempts: Number(process.env.DATAJUD_MAX_ATTEMPTS) || undefined,
+    pauseBetweenBatchesMs: Number(process.env.DATAJUD_PAUSE_MS) || undefined,
     onRetry: ({ index, attempt, reason, waitMs }) =>
       console.error(
         `  ${index}: ${reason} (tentativa ${attempt}); nova tentativa em ${Math.round(waitMs / 1000)} s...`
@@ -47,35 +52,7 @@ async function main() {
   }
 
   for (const item of items) {
-    console.log(`${item.status.padEnd(9)} ${item.number}  (desde ${item.sinceDate})`)
-    console.log(`  vara: ${item.courtName ?? '-'} | graus: ${item.degrees.join(', ') || '-'}`)
-    console.log(
-      `  último movimento: ${item.lastMovementDate ?? '-'} | registro DataJud atualizado em: ${item.lastDataJudUpdate ?? '-'}`
-    )
-
-    if (item.possiblyAtHigherCourt) {
-      console.log(
-        '  ATENÇÃO: o último movimento é a remessa ao TST e o DataJud não trouxe dados do TST; conferir no TST/PJe'
-      )
-    }
-
-    for (const movement of item.movements) {
-      const repeated = movement.occurrences > 1 ? ` x${movement.occurrences}` : ''
-
-      console.log(
-        `  - ${movement.date} [${movement.degree}] ${movement.label}${repeated} (${movement.relevance})`
-      )
-    }
-
-    if (item.checklist.length > 0) {
-      console.log(`  revisar: ${item.checklist.join(', ')}`)
-    }
-
-    if (item.hiddenRoutineCount > 0) {
-      console.log(`  (${item.hiddenRoutineCount} movimentos de rotina ocultos)`)
-    }
-
-    console.log()
+    console.log([...formatTriageItem(item), ''].join('\n'))
   }
 }
 
