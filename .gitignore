@@ -1,2 +1,8 @@
 node_modules
 .env
+.next
+*.tsbuildinfo
+.cache-datajud
+.env*.local
+*.xlsx
+*.ods

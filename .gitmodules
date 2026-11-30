@@ -1,0 +1,4 @@
+[submodule "packages/lib-ui"]
+	path = packages/lib-ui
+	url = https://github.com/apps-home/lib-ui.git
+	branch = main
