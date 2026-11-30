@@ -1,0 +1,27 @@
+{
+  "name": "@triagem/core",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Triagem de processos a partir do DataJud: domínio, casos de uso e gateways (somente leitura)",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "triage": "tsx src/cli.ts",
+    "triage:sheet": "tsx src/cli-sheet.ts triage",
+    "backtest": "tsx src/cli-sheet.ts backtest"
+  },
+  "dependencies": {
+    "dotenv": "catalog:",
+    "exceljs": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "catalog:",
+    "vitest": "^2.1.0"
+  }
+}
