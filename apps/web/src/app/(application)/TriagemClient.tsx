@@ -129,6 +129,7 @@ export default function TriagemClient() {
       {job?.status === TriageJobStatus.DONE && job.report && (
         <TriageResults
           rows={rows}
+          sheetName={sheet?.sheetName ?? null}
           sinceDate={job.sinceDate}
           finishedAt={job.finishedAt}
           invalidNumbers={[
