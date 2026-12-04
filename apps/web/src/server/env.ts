@@ -9,6 +9,7 @@ const schema = z.object({
   /** Só para testes locais (servidor falso); em produção fica vazio e usa a API pública do CNJ */
   DATAJUD_BASE_URL: z.url().optional(),
   DATAJUD_BATCH_SIZE: z.coerce.number().int().positive().default(3),
+  DATAJUD_TST_BATCH_SIZE: z.coerce.number().int().positive().default(1),
   DATAJUD_CONCURRENCY: z.coerce.number().int().positive().default(1),
   DATAJUD_MAX_ATTEMPTS: z.coerce.number().int().positive().default(8),
   DATAJUD_PAUSE_MS: z.coerce.number().int().nonnegative().default(4000)

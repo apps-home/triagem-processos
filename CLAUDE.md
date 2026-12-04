@@ -50,7 +50,7 @@ A planilha tem dados de processos de um cliente do escritório (sem coluna de CP
 - Movimentos vêm **fora de ordem** e com muito ruído duplicado. Datas têm sufixo `Z`, mas parecem horário local: **não converter fuso**.
 - O `orgaoJulgador` do topo do registro nem sempre é a vara (veio "CCP Limeira" num processo de Araras). A vara vem do movimento de **Distribuição** do G1.
 - `assuntos` não servem para montar a lista de pedidos da planilha (poucos, duplicados).
-- Lento (10–40 s por consulta), dá **HTTP 429** e às vezes 504 ou `timed_out` (o TST, principalmente). **Insistir prolonga o bloqueio**: em 27/11/2026 uma rodada de ~10 min seguidos deixou a chave/IP em 429 por horas. Por isso: lotes pequenos (3), concorrência 1, pausa entre lotes e cache para retomar.
+- Lento (10–40 s por consulta), dá **HTTP 429** e às vezes 504 ou `timed_out` (o TST, principalmente). **Insistir prolonga o bloqueio**: em 27/11/2026 uma rodada de ~10 min seguidos deixou a chave/IP em 429 por horas. Por isso: lotes pequenos (3), concorrência 1, pausa entre lotes e cache para retomar. O TST devolve `timed_out` com lotes de 3 (teste real de 04/12/2026, nos dois envios): lá a consulta vai um processo por vez.
 - Defasagem medida: para processos ativos é de dias. Processos parados mostram `dataHoraUltimaAtualizacao` antiga, o que não indica perda de dados.
 - Processos em recurso de revista têm meses de atividade **só no TST**, que o TRT-15 não mostra.
 
@@ -111,7 +111,7 @@ pnpm triage:sheet -- relatorio.xlsx --sheet "Outubro - 2026" --cache .cache-data
 pnpm backtest -- relatorio.xlsx --previous "Setembro - 2026" --current "Outubro - 2026" --cache .cache-datajud --json saida.json
 ```
 
-Ajustes da consulta por variável de ambiente: `DATAJUD_BATCH_SIZE`, `DATAJUD_CONCURRENCY`, `DATAJUD_MAX_ATTEMPTS`, `DATAJUD_PAUSE_MS`. Na web também `DATAJUD_BASE_URL` (só para testar com um DataJud falso local).
+Ajustes da consulta por variável de ambiente: `DATAJUD_BATCH_SIZE` (TRT, padrão 3), `DATAJUD_TST_BATCH_SIZE` (TST, padrão 1), `DATAJUD_CONCURRENCY`, `DATAJUD_MAX_ATTEMPTS`, `DATAJUD_PAUSE_MS`. Na web também `DATAJUD_BASE_URL` (só para testar com um DataJud falso local).
 
 Web em produção: `APP_PASSWORD`, `SESSION_SECRET` (≥ 32 caracteres) e `DATAJUD_API_KEY` são obrigatórias (ver `apps/web/.env.example`). Rodar com `pnpm build:web` e `node apps/web/.next/standalone/apps/web/server.js` (comando de execução ainda não testado). Precisa de um processo Node que fique de pé: a consulta roda em segundo plano depois da resposta e o estado fica em memória, então **não serve em serverless** e reiniciar o servidor apaga consultas em andamento. Existe `apps/web/Dockerfile`, mas **não está validado** (a imagem falha ao copiar a saída `standalone`); o Lucas não usa Docker por ora.
 

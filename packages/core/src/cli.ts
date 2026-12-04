@@ -28,6 +28,7 @@ async function main() {
     apiKey,
     // Para diagnosticar: DATAJUD_BATCH_SIZE=1 DATAJUD_CONCURRENCY=1
     batchSize: Number(process.env.DATAJUD_BATCH_SIZE) || undefined,
+    superiorCourtBatchSize: Number(process.env.DATAJUD_TST_BATCH_SIZE) || undefined,
     concurrency: Number(process.env.DATAJUD_CONCURRENCY) || undefined,
     maxAttempts: Number(process.env.DATAJUD_MAX_ATTEMPTS) || undefined,
     pauseBetweenBatchesMs: Number(process.env.DATAJUD_PAUSE_MS) || undefined,

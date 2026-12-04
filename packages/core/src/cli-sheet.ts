@@ -61,6 +61,7 @@ function buildGateway(args: string[]): DataJudGateway {
   return new DataJudGateway({
     apiKey,
     batchSize: Number(process.env.DATAJUD_BATCH_SIZE) || undefined,
+    superiorCourtBatchSize: Number(process.env.DATAJUD_TST_BATCH_SIZE) || undefined,
     concurrency: Number(process.env.DATAJUD_CONCURRENCY) || undefined,
     maxAttempts: Number(process.env.DATAJUD_MAX_ATTEMPTS) || undefined,
     pauseBetweenBatchesMs: Number(process.env.DATAJUD_PAUSE_MS) || undefined,

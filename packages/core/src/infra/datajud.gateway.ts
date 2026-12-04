@@ -19,6 +19,11 @@ export interface DataJudGatewayOptions {
   baseUrl?: string
   /** Números por requisição. Cada consulta chegou a levar 10-20 s, então lotes pequenos. */
   batchSize?: number
+  /**
+   * Números por requisição no TST. O índice do TST devolve timed_out com lotes de 3
+   * (04/12/2026), então o padrão é 1 processo por requisição.
+   */
+  superiorCourtBatchSize?: number
   concurrency?: number
   timeoutMs?: number
   maxAttempts?: number
@@ -72,6 +77,7 @@ export class DataJudGateway implements LawsuitSourceGateway {
   private readonly apiKey: string
   private readonly baseUrl: string
   private readonly batchSize: number
+  private readonly superiorCourtBatchSize: number
   private readonly concurrency: number
   private readonly timeoutMs: number
   private readonly maxAttempts: number
@@ -89,6 +95,7 @@ export class DataJudGateway implements LawsuitSourceGateway {
     this.apiKey = options.apiKey
     this.baseUrl = options.baseUrl ?? 'https://api-publica.datajud.cnj.jus.br'
     this.batchSize = options.batchSize ?? 10
+    this.superiorCourtBatchSize = options.superiorCourtBatchSize ?? 1
     this.concurrency = options.concurrency ?? 2
     this.timeoutMs = options.timeoutMs ?? 90_000
     this.maxAttempts = options.maxAttempts ?? 5
@@ -163,8 +170,10 @@ export class DataJudGateway implements LawsuitSourceGateway {
   private chunk(index: string, numbers: LawsuitNumber[]): Batch[] {
     const batches: Batch[] = []
 
-    for (let start = 0; start < numbers.length; start += this.batchSize) {
-      batches.push({ index, numbers: numbers.slice(start, start + this.batchSize) })
+    const size = index === SUPERIOR_COURT_INDEX ? this.superiorCourtBatchSize : this.batchSize
+
+    for (let start = 0; start < numbers.length; start += size) {
+      batches.push({ index, numbers: numbers.slice(start, start + size) })
     }
 
     return batches

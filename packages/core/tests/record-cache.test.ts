@@ -169,3 +169,32 @@ describe('DataJudGateway progresso', () => {
     ])
   })
 })
+
+describe('DataJudGateway lote do TST', () => {
+  it('consulta o TST um processo por vez, mesmo com lote maior no TRT', async () => {
+    const fetchFn = vi.fn(async (url: string, init: { body: string }) => {
+      const numbers: string[] = JSON.parse(init.body).query.terms.numeroProcesso
+
+      // No TRT os dois têm 2º grau, então os dois sobem para a consulta no TST
+      return url.includes('api_publica_tst')
+        ? okResponse([])
+        : okResponse(numbers.map((digits) => ({ grau: 'G2', numeroProcesso: digits, movimentos: [] })))
+    })
+
+    const gateway = new DataJudGateway({ apiKey: 'k', fetchFn: fetchFn as any, batchSize: 3 })
+
+    await gateway.fetchByNumbers([first, second])
+
+    const calls = fetchFn.mock.calls.map(([url, init]) => ({
+      index: url.split('/').at(-2),
+      count: JSON.parse(init.body).query.terms.numeroProcesso.length
+    }))
+
+    expect(calls).toEqual([
+      { index: 'api_publica_trt15', count: 2 },
+      { index: 'api_publica_tst', count: 1 },
+      { index: 'api_publica_tst', count: 1 }
+    ])
+  })
+})
+

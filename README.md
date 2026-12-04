@@ -34,7 +34,7 @@ pnpm dev                                       # http://localhost:3000
 | `DATAJUD_API_KEY` | sim | Chave pública do DataJud (wiki do CNJ; pode ser trocada pelo CNJ a qualquer momento) |
 | `APP_PASSWORD` | sim | Senha única de acesso à página (mínimo 8 caracteres) |
 | `SESSION_SECRET` | sim | Segredo do cookie de sessão, mínimo 32 caracteres (`openssl rand -base64 48`) |
-| `DATAJUD_BATCH_SIZE`, `DATAJUD_CONCURRENCY`, `DATAJUD_MAX_ATTEMPTS`, `DATAJUD_PAUSE_MS` | não | Ajuste fino da consulta (padrões: 3, 1, 8, 4000) |
+| `DATAJUD_BATCH_SIZE`, `DATAJUD_TST_BATCH_SIZE`, `DATAJUD_CONCURRENCY`, `DATAJUD_MAX_ATTEMPTS`, `DATAJUD_PAUSE_MS` | não | Ajuste fino da consulta (padrões: 3, 1, 1, 8, 4000). O TST vai um processo por vez porque estoura o tempo com lotes maiores |
 | `DATAJUD_BASE_URL` | não | Só para testes locais com um DataJud falso |
 
 Produção: um servidor Node que fique de pé (VPS). A consulta leva minutos e roda em segundo plano, com o estado só em memória, então **não funciona em serverless** e reiniciar o servidor apaga as consultas em andamento.

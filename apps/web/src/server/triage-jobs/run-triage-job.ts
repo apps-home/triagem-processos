@@ -38,6 +38,7 @@ export async function runTriageJob(
       apiKey: env.DATAJUD_API_KEY,
       baseUrl: env.DATAJUD_BASE_URL,
       batchSize: env.DATAJUD_BATCH_SIZE,
+      superiorCourtBatchSize: env.DATAJUD_TST_BATCH_SIZE,
       concurrency: env.DATAJUD_CONCURRENCY,
       maxAttempts: env.DATAJUD_MAX_ATTEMPTS,
       pauseBetweenBatchesMs: env.DATAJUD_PAUSE_MS,
