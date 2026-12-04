@@ -17,7 +17,7 @@ O Excel continua obrigatório. A ferramenta **não substitui a planilha**: ela �
 5. **`NOT_FOUND` nunca vira "sem novidade".**
 6. **Valores, provisão, avaliação de perda e resultado de decisão são sempre revisão humana.** A ferramenta só aponta onde olhar.
 7. **Processo que subiu ao TST sem dados do TST nunca fica `NO_NEWS`** (`possiblyAtHigherCourt` vira `REVIEW`).
-8. Não commitar a chave do DataJud. Ela vai em `DATAJUD_API_KEY` (chave pública do CNJ, pode ser trocada a qualquer momento). **Atenção:** o `.env.example` da raiz ainda está com a chave preenchida; limpar.
+8. Não commitar a chave do DataJud. Ela vai em `DATAJUD_API_KEY` (chave pública do CNJ, pode ser trocada a qualquer momento).
 
 ## Privacidade (decisão de arquitetura, já implementada na web)
 
@@ -113,7 +113,7 @@ pnpm backtest -- relatorio.xlsx --previous "Setembro - 2026" --current "Outubro 
 
 Ajustes da consulta por variável de ambiente: `DATAJUD_BATCH_SIZE` (TRT, padrão 3), `DATAJUD_TST_BATCH_SIZE` (TST, padrão 1), `DATAJUD_CONCURRENCY`, `DATAJUD_MAX_ATTEMPTS`, `DATAJUD_PAUSE_MS`. Na web também `DATAJUD_BASE_URL` (só para testar com um DataJud falso local).
 
-Web em produção: `APP_PASSWORD`, `SESSION_SECRET` (≥ 32 caracteres) e `DATAJUD_API_KEY` são obrigatórias (ver `apps/web/.env.example`). Rodar com `pnpm build:web` e `node apps/web/.next/standalone/apps/web/server.js` (comando de execução ainda não testado). Precisa de um processo Node que fique de pé: a consulta roda em segundo plano depois da resposta e o estado fica em memória, então **não serve em serverless** e reiniciar o servidor apaga consultas em andamento. Existe `apps/web/Dockerfile`, mas **não está validado** (a imagem falha ao copiar a saída `standalone`); o Lucas não usa Docker por ora.
+Web em produção: `APP_PASSWORD`, `SESSION_SECRET` (≥ 32 caracteres) e `DATAJUD_API_KEY` são obrigatórias (ver `apps/web/.env.example`). Rodar com `pnpm build:web`, copiar `apps/web/.next/static` para `apps/web/.next/standalone/apps/web/.next/static` e `node apps/web/.next/standalone/apps/web/server.js` (testado em 04/12/2026: login, redirecionamento, 401 na API e estáticos). Precisa de um processo Node que fique de pé: a consulta roda em segundo plano depois da resposta e o estado fica em memória, então **não serve em serverless** e reiniciar o servidor apaga consultas em andamento. Deploy no padrão dos sistemas pessoais: `.github/workflows/deploy-web.yml` (testes → imagem `linux/arm64` com `apps/web/Dockerfile` → `ghcr.io/apps-home/triagem-processos-web` → `docker run` por SSH na VM da Oracle, rede `public_network`), disparado por push na `main` com `deploy` na mensagem. O `next.config.ts` fixa a raiz do monorepo (`outputFileTracingRoot`) para o standalone sair sempre em `apps/web/.next/standalone/apps/web`. **A imagem nunca foi testada com `docker build`** (o Lucas não quer docker build local): o primeiro deploy pelo CI é o teste. O que falta configurar à mão (token, secrets, domínio) está no README, seção "Deploy na VM da Oracle". O repositório é privado e deve continuar assim (este arquivo e os fixtures têm dados da cliente).
 
 ## Backtest Setembro × Outubro/2026 (feito em 27/11/2026)
 
@@ -127,14 +127,13 @@ Web em produção: `APP_PASSWORD`, `SESSION_SECRET` (≥ 32 caracteres) e `DATAJ
 
 ## Pendências, em ordem de valor
 
-1. **Commit** da reorganização em monorepo e da versão web (nada commitado ainda).
-2. **Testar a web com a API real** numa VPS (só foi testada com DataJud falso local) e confirmar o comando de execução do `standalone`.
-3. Consultar os 2 processos que saíram para "Arquivados" para ver o retorno real de arquivamento (testar a regra 246/22). Confirmar o código 434 nas Tabelas Processuais Unificadas.
-4. **Regra dependente da fase da planilha**: em `ACORDO`, petição deve virar "revisar Despesas" (o leitor já lê a fase; a web já tem a fase de cada processo na tela).
-5. **Gerar a aba nova** no mesmo layout, em arquivo novo: copiar provisão do mês anterior para `T`, rolar cabeçalhos de mês, marcar mudanças em vermelho; nunca tocar em `J`.
-6. Limpar a chave do `.env.example` da raiz; trocar os números reais dos fixtures do core por fictícios; rodar `pnpm check` (Biome) quando der para revisar o diff de formatação.
-7. **Íntegra do processo (PDF)** para preencher processos novos: só depois de autorização específica do escritório (os dados sairiam do notebook), sempre mostrando a página de origem de cada dado, com confirmação humana.
-8. Espaider (relatório de processos novos) é opcional e ficou fora do escopo inicial.
+1. **Primeiro deploy na VM** (a web já foi testada localmente com a API real em 04/12/2026): configurar token, secrets e domínio (README) e acompanhar o workflow, que é o primeiro teste da imagem Docker.
+2. Consultar os 2 processos que saíram para "Arquivados" para ver o retorno real de arquivamento (testar a regra 246/22). Confirmar o código 434 nas Tabelas Processuais Unificadas.
+3. **Regra dependente da fase da planilha**: em `ACORDO`, petição deve virar "revisar Despesas" (o leitor já lê a fase; a web já tem a fase de cada processo na tela).
+4. **Gerar a aba nova** no mesmo layout, em arquivo novo: copiar provisão do mês anterior para `T`, rolar cabeçalhos de mês, marcar mudanças em vermelho; nunca tocar em `J`.
+5. Trocar os números reais dos fixtures do core por fictícios; rodar `pnpm check` (Biome) quando der para revisar o diff de formatação.
+6. **Íntegra do processo (PDF)** para preencher processos novos: só depois de autorização específica do escritório (os dados sairiam do notebook), sempre mostrando a página de origem de cada dado, com confirmação humana.
+7. Espaider (relatório de processos novos) é opcional e ficou fora do escopo inicial.
 
 ## Cuidados
 

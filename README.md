@@ -37,14 +37,30 @@ pnpm dev                                       # http://localhost:3000
 | `DATAJUD_BATCH_SIZE`, `DATAJUD_TST_BATCH_SIZE`, `DATAJUD_CONCURRENCY`, `DATAJUD_MAX_ATTEMPTS`, `DATAJUD_PAUSE_MS` | não | Ajuste fino da consulta (padrões: 3, 1, 1, 8, 4000). O TST vai um processo por vez porque estoura o tempo com lotes maiores |
 | `DATAJUD_BASE_URL` | não | Só para testes locais com um DataJud falso |
 
-Produção: um servidor Node que fique de pé (VPS). A consulta leva minutos e roda em segundo plano, com o estado só em memória, então **não funciona em serverless** e reiniciar o servidor apaga as consultas em andamento.
+Produção: um processo Node que fique de pé. A consulta leva minutos e roda em segundo plano, com o estado só em memória, então **não funciona em serverless** e reiniciar o servidor (ou fazer deploy) apaga as consultas em andamento.
+
+Sem Docker (testado):
 
 ```bash
 pnpm build:web
+cp -r apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
 node apps/web/.next/standalone/apps/web/server.js
 ```
 
-O `apps/web/Dockerfile` ainda não foi validado.
+### Deploy na VM da Oracle
+
+Mesmo fluxo dos sistemas pessoais: o workflow [`.github/workflows/deploy-web.yml`](.github/workflows/deploy-web.yml) roda testes e typecheck, gera a imagem `linux/arm64` com [`apps/web/Dockerfile`](apps/web/Dockerfile), publica em `ghcr.io/apps-home/triagem-processos-web` e sobe o container `triagem-processos-web` na rede `public_network` da VM por SSH. Dispara com push na `main` que tenha a palavra `deploy` na mensagem do commit, ou pelo "Run workflow". Em PR só valida o build.
+
+A imagem ainda **não foi testada com `docker build`**: o primeiro deploy pelo CI é o teste dela (o `next build` e o servidor standalone foram testados localmente).
+
+Antes do primeiro deploy (configuração manual):
+
+1. **Token dos submódulos:** incluir o repositório `triagem-processos` no token fine-grained `SUBMODULES_TOKEN` (Contents: Read-only, junto com `lib-ui`) e salvar como secret do repositório: `gh secret set SUBMODULES_TOKEN --repo apps-home/triagem-processos`.
+2. **Secrets da organização:** `GHCR_PASSWORD`, `ORACLE_IP` e `ORACLE_SSH_KEY` não chegam a repositório privado no plano Free. Este repositório é privado (e deve continuar: o `CLAUDE.md` e os fixtures têm dados da cliente), então cadastre os três como secrets do repositório.
+3. **Secrets da triagem:** `DATAJUD_API_KEY`, `APP_PASSWORD` e `SESSION_SECRET` (`gh secret set <NOME> --repo apps-home/triagem-processos`).
+4. **Domínio:** no Nginx Proxy Manager, um Proxy Host apontando para `triagem-processos-web:3000` (mesma rede `public_network`), com SSL. Se usar o Cloudflare na frente, o cabeçalho `X-Forwarded-For` precisa chegar à aplicação: é ele que limita as tentativas de senha por IP.
+5. **Timeout do proxy:** não precisa aumentar. A consulta roda em segundo plano e a tela só faz requisições curtas de andamento.
+
 
 ### Linha de comando (núcleo)
 
